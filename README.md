@@ -23,13 +23,13 @@ end: architecture, data, API, automation and infrastructure.
 | --- | --- |
 | 🤖 **AI** | `POST /perguntar` answers questions in plain Portuguese with an LLM agent (Gemini) that can only call read-only tools over this data, with an evaluation set measured against the real database. Answers in about 2 s ([details](#ask-in-plain-language)) |
 | 🔌 **API** | One FastAPI REST service with 4 data domains (CAGED, CEMPRE, CNPJ and IBGE municipalities), Pydantic validation and Swagger at `/docs` |
-| ⚙️ **Automation** | 3 scheduled ETL pipelines (CAGED, CEMPRE and Federal Revenue) that run with no manual steps, in a process separate from the API |
-| 🗄️ **Data** | PostgreSQL with SQLAlchemy, 5 versioned Alembic migrations and idempotent loads (upsert): re-running a load updates rows instead of duplicating them |
+| ⚙️ **Automation** | 4 scheduled ETL pipelines (CAGED, CEMPRE, Federal Revenue and IBGE) that run with no manual steps, in a process separate from the API |
+| 🗄️ **Data** | PostgreSQL with SQLAlchemy, 9 versioned Alembic migrations and idempotent loads (upsert): re-running a load updates rows instead of duplicating them |
 | 🛡️ **Resilience** | Each source is isolated: if one breaks, the API starts without it and the others stay online |
-| 🔐 **Security** | Reads are public, writes need a single-use token that only the server can issue: it expires in minutes, is stored as a hash and never works twice. Strict input validation and locked-down CORS ([SECURITY.md](SECURITY.md)) |
+| 🔐 **Security** | Reads need an email sign-in, writes need a single-use token that only the server can issue: it expires in minutes, is stored as a hash and never works twice. Strict input validation and locked-down CORS ([SECURITY.md](SECURITY.md)) |
 | 🔒 **Privacy** | Federal Revenue data is stored only in aggregate, never company by company; the partners file is not used |
 | 🐳 **Infra** | Multi-stage Docker running as non-root, Compose with the API and the scheduler in separate containers, a dedicated server feeding the Nexus website; migration to Google Cloud in progress |
-| ✅ **Quality** | 98 Pytest tests, Ruff and GitHub Actions on every push and pull request |
+| ✅ **Quality** | 290 Pytest and 29 Vitest tests, Ruff and GitHub Actions on every push and pull request |
 
 > **How this project was built:** I defined the problem, the data sources, the
 > data model and the architecture, and drove every decision (logged in
@@ -95,7 +95,10 @@ The full decision log is in
 | Method | Route | Description |
 | --- | --- | --- |
 | `GET` | `/docs` | Swagger with every route |
-| `GET` | `/health` | Application and database status |
+| `GET` | `/health` | Application and database status (public) |
+| `GET` | `/painel` | Web panel |
+| `POST` | `/auth/codigo` · `/auth/entrar` · `/auth/sair` | Email sign-in |
+| `GET` | `/automacoes` | Schedule and last run of each ETL pipeline |
 | `GET` | `/caged/` | CAGED (filters: `competencia` as `AAAA-MM`, `setor`) |
 | `GET` | `/caged/serie` | Joinville totals per month (filters: `competencia_inicial`, `competencia_final`) |
 | `POST` | `/caged/` · `/caged/bulk` | Creates or updates one or many records 🔐 |
@@ -106,7 +109,9 @@ The full decision log is in
 | `GET` | `/ibge/` · `/ibge/joinville` | IBGE yearly series (filters: `indicador`, `ano`) · latest value of each indicator |
 | `POST` | `/perguntar` | Question in plain Portuguese, answered by the LLM agent 🤖 |
 
-🔐 Needs a single-use token in the `X-API-Token` header. Tokens are issued only
+Data, Swagger and the agent need a signed-in session (`/auth`).
+
+🔐 Needs a single-use token (instead of a session) in the `X-API-Token` header. Tokens are issued only
 on the server:
 
 ```bash
@@ -118,7 +123,9 @@ Details in [SECURITY.md](SECURITY.md).
 ## Ask in plain language
 
 ```bash
+# needs a session: SESSAO=$(uv run python -m src.scripts.gerar_sessao --email you@gmail.com)
 curl -X POST http://localhost:8000/perguntar \
+  -H "Cookie: jdh_sessao=$SESSAO" \
   -H "Content-Type: application/json" \
   -d '{"pergunta": "Qual setor mais gerou empregos em Joinville no último mês disponível?"}'
 ```
@@ -141,9 +148,9 @@ Question ─▶ Gemini picks a tool ─▶ our code runs a read-only query ─�
              (tool calling)        (validated args, row cap)
 ```
 
-- **The model never touches the database.** It can only pick one of 4 read-only
+- **The model never touches the database.** It can only pick one of 5 read-only
   tools (`listar_periodos`, `consultar_caged`, `consultar_cempre`,
-  `consultar_rfb`). Our code validates the arguments, runs the query and caps
+  `consultar_rfb`, `consultar_ibge`). Our code validates the arguments, runs the query and caps
   the rows. There's no free-form SQL and no writes.
 - **No made-up numbers.** The tools return totals that are already summed, and
   the instructions require answers based only on tool data, with the source
@@ -153,14 +160,14 @@ Question ─▶ Gemini picks a tool ─▶ our code runs a read-only query ─�
   numeric, 1 that asks for a sector name and 4 that should be declined,
   including a prompt injection) is graded against answers computed from the real database.
 - **Guardrails on cost.** Questions are capped at 300 characters and 5
-  model ↔ tool steps, with per-IP and daily limits. Without `GEMINI_API_KEY`,
+  model ↔ tool steps, with per-person and daily limits. Without `GEMINI_API_KEY`,
   the route is off (`503`).
 - **Latency cut from ~3 min to ~2 s.** The same question took 174 s at first.
   Three changes, each measured in Docker:
   - The available periods now go with the question, so the model no longer
     spends a full round trip calling `listar_periodos` (174 s → 129 s).
   - Model reasoning is capped with `thinking_level` (`AGENTE_THINKING_LEVEL`,
-    default `low`).
+    default `minimal`).
   - The default model is `gemini-3.5-flash-lite` (configurable with
     `GEMINI_MODEL`): the same answer in about 2 s, and an out-of-scope
     question declined in about 1 s with zero queries. The
@@ -169,6 +176,27 @@ Question ─▶ Gemini picks a tool ─▶ our code runs a read-only query ─�
 
 All agent tests use a fake model, so CI never calls the LLM. To run the
 evaluation against the real model: `uv run python -m src.scripts.avaliar_agente`.
+
+## Web panel
+
+`frontend/` is a React + TypeScript app served by FastAPI at `/painel`: one dashboard
+per source, a per-sector view, a cross-source analysis, the ETL schedule and a chat
+that uses the same agent as `POST /perguntar`. Every number shows its source and
+period, and missing data is shown as missing, never as zero.
+
+Access is by email: a 6-digit single-use code (10 minutes, 5 attempts) becomes an
+`HttpOnly` session cookie. Any permanent address works (Gmail, Outlook, university,
+company); disposable inboxes are refused.
+Details in [SECURITY.md](SECURITY.md).
+
+```bash
+cd frontend
+npm ci
+npm run build   # FastAPI serves frontend/dist at /painel
+npm run dev     # or: dev server at http://localhost:5173/painel/ (proxy to :8000)
+```
+
+In development, without SMTP settings, the code is printed in the API terminal.
 
 ## Running it
 
@@ -181,6 +209,9 @@ docker compose up --build
 
 Two containers start from the same image: the **API** at
 `http://localhost:8000/docs` and the **scheduler** with the scheduled jobs.
+
+The web panel is served by the API itself at `http://localhost:8000/painel`.
+Sign-in needs `SECRET_KEY` (see [Web panel](#web-panel)).
 
 ### Locally
 
@@ -196,7 +227,7 @@ atualizar_caged; atualizar_caged(ano=2026, mes=6)"
 uv run python -m src.services.atualizacao_cempre 2022 2023 2024
 uv run python -m src.services.atualizacao_rfb    # latest period
 
-uv run uvicorn src.api.app:app --reload   # start the API
+uv run python main.py            # everything: database, panel, scheduler and API
 ```
 
 The RFB load downloads several GB from the Federal Revenue and takes about
@@ -210,7 +241,8 @@ Full step-by-step guide (Portuguese):
 
 ```bash
 uv run pytest -q
-uv run python -m src.scripts.smoke_api
+SMOKE_SESSAO=$(uv run python -m src.scripts.gerar_sessao --email you@gmail.com) \
+  uv run python -m src.scripts.smoke_api
 ```
 
 `smoke_api` calls every `GET` route in the OpenAPI spec of a running server.
@@ -238,6 +270,7 @@ src/
 ├── services/       # full update flow for each source
 ├── scheduler/      # scheduled jobs
 └── core/           # settings, logging and security (single-use tokens)
+frontend/           # React panel, served at /painel
 alembic/            # database migrations
 tests/              # pytest tests
 docs/               # integrations, how to run, backlog and decision log
@@ -262,6 +295,12 @@ In Portuguese:
 
 - [`docs/COMO_RODAR_O_PROJETO.md`](docs/COMO_RODAR_O_PROJETO.md): setup and
   running
+- [`docs/CHANGELOG.md`](docs/CHANGELOG.md): everything that changed per version
+- [`docs/REQUISITOS.md`](docs/REQUISITOS.md): backend and front-end requirements
+- [`docs/DESENHO_FRONT.md`](docs/DESENHO_FRONT.md) and
+  [`docs/DIARIO_FRONT.md`](docs/DIARIO_FRONT.md): panel design and work log
+- [`docs/HOSPEDAGEM_GRATUITA.md`](docs/HOSPEDAGEM_GRATUITA.md): free hosting plan
+- [`docs/PLANO_GOOGLE_CLOUD.md`](docs/PLANO_GOOGLE_CLOUD.md): backup and migration plan
 - [`docs/CEMPRE_API.md`](docs/CEMPRE_API.md): CEMPRE integration
 - [`docs/RFB_API.md`](docs/RFB_API.md): RFB integration
 - [`docs/BACKLOG.md`](docs/BACKLOG.md): technical evolution and open items

@@ -330,3 +330,48 @@ uv run uvicorn src.api.app:app --reload
 - **`KeyError: 'município'`** → algum editor salvou o `.txt` do CAGED com outra codificação. Não edite os arquivos dentro de `data/raw/caged/` manualmente; se corromper, apague a pasta da competência (ex.: `rm -rf data/raw/caged/202606`) e rode o Passo 9b para baixar de novo.
 - **Porta 8000 já em uso** → `uv run uvicorn src.api.app:app --reload --port 8001`.
 - **Alterou `models.py`** → crie uma migration: `uv run alembic revision --autogenerate -m "descricao"`, **revise o arquivo gerado** (o autogenerate pode incluir diferenças antigas de outra tabela, como o índice `ix_caged_movimentacao_id`) e depois `uv run alembic upgrade head`.
+
+## Projeto inteiro com um comando
+
+```bash
+uv run python main.py
+```
+
+Atualiza o banco, compila o painel se ele mudou, liga o scheduler e a API e mostra o
+**link do site no terminal**. Ctrl+C encerra tudo. Precisa do PostgreSQL ligado e do
+Node.js. Outra porta: `PORT=8001 uv run python main.py`. Por segurança só abre nesta
+máquina; `HOST=0.0.0.0` abre para a rede, sem HTTPS.
+
+Com Docker, o link também aparece no terminal (`docker compose up --build`).
+
+## Painel web e login
+
+1. No `.env`: `ENVIRONMENT=development` e `SECRET_KEY` com 32 caracteres ou mais.
+2. Qualquer email permanente entra, com o código enviado a ele.
+3. Para o código chegar **por email**, crie uma senha de app na conta Google que vai
+   enviar e preencha `SMTP_USUARIO` e `SMTP_SENHA_APP`. Sem isso, o código aparece no
+   terminal. O `.env` só é lido ao iniciar.
+
+O Swagger (`/docs`) pede login: entre pelo painel primeiro, no mesmo navegador.
+
+### Configurar e testar o envio de email
+
+```bash
+uv run python -m src.scripts.configurar_email
+```
+
+```bash
+uv run python -m src.scripts.testar_email --para seu_email@univille.br
+```
+
+### Smoke test
+
+```bash
+SMOKE_SESSAO=$(uv run python -m src.scripts.gerar_sessao --email seu_email@gmail.com) uv run python -m src.scripts.smoke_api
+```
+
+### Backup
+
+```bash
+uv run python -m src.scripts.backup_banco --testar postgresql:///postgres
+```
