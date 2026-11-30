@@ -1,11 +1,17 @@
 from dataclasses import asdict
 from functools import lru_cache
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from src.agent.agente import Agente, AgenteIndisponivel
+from src.agent.agente import (
+    Agente,
+    AgenteIndisponivel,
+    ChaveInvalida,
+    CotaEsgotada,
+)
 from src.agent.limites import LimiteDeUso
+from src.core.sessao import SessaoAtiva, exigir_mesma_origem, exigir_sessao
 from src.core.settings import settings
 from src.database.conexao import get_db
 from src.schemas.agente import PerguntaRequest, PerguntaResponse
@@ -61,10 +67,11 @@ def get_agente() -> Agente:
     "",
     response_model=PerguntaResponse,
     summary="Pergunta em linguagem natural sobre a economia de Joinville",
+    dependencies=[Depends(exigir_mesma_origem)],
 )
 def perguntar(
     dados: PerguntaRequest,
-    request: Request,
+    sessao: SessaoAtiva = Depends(exigir_sessao),
     db: Session = Depends(get_db),
     agente: Agente = Depends(get_agente),
 ):
@@ -73,8 +80,8 @@ def perguntar(
     leitura; a resposta lista as consultas feitas, tokens e latência.
     """
 
-    ip = request.client.host if request.client else "desconhecido"
-    permitido, motivo = limite.permitir(ip)
+    # Por pessoa, e não por IP: atrás de proxy todos têm o mesmo IP
+    permitido, motivo = limite.permitir(sessao.email)
     if not permitido:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -83,6 +90,16 @@ def perguntar(
 
     try:
         resultado = agente.perguntar(db, dados.pergunta)
+    except ChaveInvalida as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Assistente desligado: a GEMINI_API_KEY do servidor é inválida.",
+        ) from exc
+    except CotaEsgotada as exc:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="A cota do assistente acabou por agora. Tente mais tarde.",
+        ) from exc
     except AgenteIndisponivel as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,

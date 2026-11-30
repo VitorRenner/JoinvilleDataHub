@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 from google.genai import types
+from google.genai.errors import ClientError
 from sqlalchemy.exc import SQLAlchemyError
 
 from src.agent import ferramentas
@@ -409,6 +410,31 @@ def test_rota_modelo_fora_do_ar_vira_502(client, limite_folgado):
 
     assert resp.status_code == 502
     assert "timeout" not in resp.text
+
+
+@pytest.mark.parametrize(
+    ("erro", "codigo", "trecho"),
+    [
+        ((400, "API key not valid. Please pass a valid"), 503, "GEMINI_API_KEY"),
+        ((403, "Permission denied"), 503, "GEMINI_API_KEY"),
+        ((429, "Quota exceeded"), 429, "cota"),
+        ((400, "Outro erro interno"), 502, "não respondeu"),
+    ],
+)
+def test_rota_diz_o_motivo_da_falha(client, limite_folgado, erro, codigo, trecho):
+    numero, mensagem = erro
+    falha = ClientError(numero, {"error": {"code": numero, "message": mensagem}})
+    falso = Agente(cliente=ModeloFalso([falha]), modelo="falso")
+    app.dependency_overrides[rota_agente.get_agente] = lambda: falso
+    try:
+        resp = client.post("/perguntar", json={"pergunta": "Pergunta?"})
+    finally:
+        app.dependency_overrides.pop(rota_agente.get_agente, None)
+
+    assert resp.status_code == codigo
+    assert trecho in resp.json()["detail"]
+    # O texto do provedor fica só no log
+    assert mensagem not in resp.text
 
 
 def test_limite_diario_global():

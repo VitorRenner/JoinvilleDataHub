@@ -13,9 +13,11 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from google.genai import types
+from google.genai.errors import ClientError
 from sqlalchemy.orm import Session
 
 from src.agent import ferramentas
+from src.agent.texto import texto_humano
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +51,25 @@ Regras:
 
 
 class AgenteIndisponivel(RuntimeError):
-    """Falha ao falar com o modelo (rede, cota, chave inválida)."""
+    """Falha ao falar com o modelo (rede, erro do provedor)."""
+
+
+class ChaveInvalida(AgenteIndisponivel):
+    """O provedor recusou a GEMINI_API_KEY."""
+
+
+class CotaEsgotada(AgenteIndisponivel):
+    """O provedor recusou por excesso de uso."""
+
+
+def _classificar(exc: Exception) -> AgenteIndisponivel:
+    if isinstance(exc, ClientError):
+        if exc.code == 429:
+            return CotaEsgotada("Cota do modelo esgotada.")
+        # O Gemini responde 400, e não 401, para chave inválida
+        if exc.code in (401, 403) or "api key" in (exc.message or "").lower():
+            return ChaveInvalida("Chave do modelo recusada.")
+    return AgenteIndisponivel("Falha ao consultar o modelo.")
 
 
 @dataclass
@@ -131,7 +151,7 @@ class Agente:
                 )
             except Exception as exc:
                 logger.exception("Falha ao chamar o modelo.")
-                raise AgenteIndisponivel("Falha ao consultar o modelo.") from exc
+                raise _classificar(exc) from exc
 
             uso = resposta.usage_metadata
             if uso is not None:
@@ -140,7 +160,7 @@ class Agente:
 
             chamadas = resposta.function_calls or []
             if not chamadas:
-                resultado.resposta = (resposta.text or "").strip()
+                resultado.resposta = texto_humano(resposta.text or "")
                 break
 
             historico.append(resposta.candidates[0].content)
