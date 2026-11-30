@@ -69,3 +69,9 @@ warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
 check_untyped_defs = true
+
+
+[tool.pytest.ini_options]
+markers = [
+    "sem_sessao: usa a verificação real de login, sem sessão de teste",
+]

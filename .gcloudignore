@@ -1,0 +1,18 @@
+# Só o que o Dockerfile usa é enviado ao Cloud Build
+*
+!/Dockerfile
+!/.dockerignore
+!/pyproject.toml
+!/uv.lock
+!/alembic.ini
+!/gunicorn.conf.py
+!/src
+!/src/**
+!/alembic
+!/alembic/**
+!/frontend
+!/frontend/**
+/frontend/node_modules
+/frontend/dist
+**/__pycache__
+**/.env*

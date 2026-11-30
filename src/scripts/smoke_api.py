@@ -1,3 +1,4 @@
+import os
 import sys
 
 import httpx
@@ -6,8 +7,19 @@ BASE_URL = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8000"
 
 
 def main() -> int:
-    api = httpx.Client(base_url=BASE_URL, timeout=30)
-    spec = api.get("/openapi.json").json()
+    # Emita com: uv run python -m src.scripts.gerar_sessao --email ...
+    sessao = os.environ.get("SMOKE_SESSAO", "")
+    api = httpx.Client(
+        base_url=BASE_URL,
+        timeout=30,
+        # Nome em desenvolvimento e em produção (src/core/sessao.py)
+        cookies={"jdh_sessao": sessao, "__Host-jdh_sessao": sessao},
+    )
+    openapi = api.get("/openapi.json")
+    if openapi.status_code == 401:
+        print("❌ Sem sessão válida: defina SMOKE_SESSAO (veja gerar_sessao).")
+        return 1
+    spec = openapi.json()
 
     ok = falha = 0
     for rota, metodos in sorted(spec["paths"].items()):

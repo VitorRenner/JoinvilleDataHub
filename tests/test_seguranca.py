@@ -111,9 +111,16 @@ def test_delete_com_token_valido_apaga(client, novo_token):
     assert client.get("/caged/").json() == []
 
 
-def test_leitura_continua_publica(client):
-    assert client.get("/caged/").status_code == 200
-    assert client.get("/caged/stats/resumo").status_code == 200
+@pytest.mark.sem_sessao
+def test_leitura_exige_login(client):
+    assert client.get("/caged/").status_code == 401
+    assert client.get("/caged/stats/resumo").status_code == 401
+
+
+@pytest.mark.sem_sessao
+def test_escrita_com_token_nao_exige_login(client, novo_token):
+    resp = client.post("/caged/", json=REGISTRO, headers=cabecalho(novo_token()))
+    assert resp.status_code == 201
 
 
 def test_nao_existe_rota_http_para_emitir_token(client):

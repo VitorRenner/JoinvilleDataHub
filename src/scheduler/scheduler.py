@@ -1,8 +1,9 @@
+import importlib
 import logging
 
 from apscheduler.schedulers.background import BackgroundScheduler
 
-from src.core.settings import settings
+from src.scheduler.agenda import AGENDA, FUSO, Automacao
 
 logger = logging.getLogger(__name__)
 
@@ -10,79 +11,45 @@ logger = logging.getLogger(__name__)
 # seu próprio job.
 # timezone: o container roda em UTC. Sem isso, "3h" viraria meia-noite
 # no horário de Brasília.
-scheduler = BackgroundScheduler(timezone="America/Sao_Paulo")
+scheduler = BackgroundScheduler(timezone=FUSO)
 
 
-def _job_caged() -> None:
+def _executar(automacao: Automacao) -> None:
     """
-    Executa a atualização do CAGED de forma isolada.
+    Executa a atualização de uma fonte de forma isolada.
 
-    Mesmo molde do CEMPRE: o import fica aqui dentro (e não no topo do
-    arquivo) para que um erro no código do CAGED não impeça o scheduler,
-    e os outros jobs, de subir. O erro é registrado no log e não é relançado.
-    """
-
-    try:
-        from src.services.atualizacao_caged import atualizar_caged
-
-        atualizar_caged()
-
-    except Exception:
-        logger.exception(
-            "Falha na atualização automática do CAGED.",
-        )
-
-
-def _job_cempre() -> None:
-    """
-    Executa a atualização do CEMPRE de forma isolada.
-
-    O import fica aqui dentro (e não no topo do arquivo) para que um erro
-    no código do CEMPRE não impeça o scheduler, e o job do CAGED, de subir.
+    Os imports ficam aqui dentro (e não no topo do arquivo) para que um erro
+    no código da fonte ou dos modelos não impeça o scheduler, e os outros
+    jobs, de subir.
     O erro é registrado no log e não é relançado.
     """
 
-    try:
-        from src.services.atualizacao_cempre import atualizar_cempre
+    def atualizar() -> int:
+        modulo = importlib.import_module(automacao.modulo)
+        return int(getattr(modulo, automacao.funcao)())
 
-        atualizar_cempre()
+    try:
+        from src.services.execucoes import executar_registrando
+
+        executar_registrando(automacao.fonte, atualizar)
 
     except Exception:
         logger.exception(
-            "Falha na atualização automática do CEMPRE.",
+            "Falha na atualização automática: %s.",
+            automacao.nome,
         )
 
 
-def _job_rfb() -> None:
-    """
-    Executa a atualização da Receita Federal Brasileira (RFB), de maneira isolada.
-
-    Mesmo molde do CAGED e CEMPRE: o import fica aqui dentro para que um erro
-    no código da RFB não impeça o scheduler, e os outros jobs, de subir. Assim
-    o erro é registrado no log e não é relançado.
-    """
+def _fechar_execucoes_abertas() -> None:
+    """Este é o único scheduler: ao iniciar, nada pode estar em execução."""
 
     try:
-        from src.services.atualizacao_rfb import atualizar_rfb
+        from src.services.execucoes import fechar_abertas
 
-        atualizar_rfb()
-
-    except Exception:
-        logger.exception(
-            "Falha na atualização automática da RFB.",
-        )
-
-
-def _job_ibge() -> None:
-    try:
-        from src.services.atualizacao_ibge import atualizar_ibge
-
-        atualizar_ibge()
+        fechar_abertas()
 
     except Exception:
-        logger.exception(
-            "Falha na atualização automática do IBGE.",
-        )
+        logger.exception("Falha ao fechar execuções antigas.")
 
 
 def iniciar_scheduler() -> None:
@@ -100,62 +67,26 @@ def iniciar_scheduler() -> None:
         # Gatilho "cron" (horário fixo no calendário) em vez de "interval":
         # um intervalo recomeça do zero a cada reinício do processo e, se
         # ele reiniciar com frequência, o job nunca roda.
-        scheduler.add_job(
-            _job_caged,
-            trigger="cron",
-            hour=settings.SCHEDULER_CAGED_HORA,
-            id="atualizacao_caged",
-            name="Atualização automática do CAGED",
-            replace_existing=True,
-        )
-
-        scheduler.add_job(
-            _job_cempre,
-            trigger="cron",
-            day=settings.SCHEDULER_CEMPRE_DIA,
-            hour=settings.SCHEDULER_CEMPRE_HORA,
-            id="atualizacao_cempre",
-            name="Atualização automática do CEMPRE",
-            replace_existing=True,
-        )
+        _fechar_execucoes_abertas()
 
         # max_instances=1: o download da RFB tem vários GB e pode levar horas;
         # impede que uma nova execução comece enquanto a anterior ainda roda.
-        scheduler.add_job(
-            _job_rfb,
-            trigger="cron",
-            day=settings.SCHEDULER_RFB_DIA,
-            hour=settings.SCHEDULER_RFB_HORA,
-            id="atualizacao_rfb",
-            name="Atualização automática da RFB",
-            max_instances=1,
-            replace_existing=True,
-        )
-
-        scheduler.add_job(
-            _job_ibge,
-            trigger="cron",
-            day=settings.SCHEDULER_IBGE_DIA,
-            hour=settings.SCHEDULER_IBGE_HORA,
-            id="atualizacao_ibge",
-            name="Atualização automática do IBGE",
-            replace_existing=True,
-        )
+        for automacao in AGENDA:
+            scheduler.add_job(
+                _executar,
+                trigger=automacao.gatilho,
+                args=[automacao],
+                id=f"atualizacao_{automacao.fonte}",
+                name=f"Atualização automática: {automacao.nome}",
+                max_instances=1,
+                replace_existing=True,
+            )
 
         scheduler.start()
 
         logger.info(
-            "Scheduler iniciado (horário de Brasília). CAGED todo dia às %sh; "
-            "CEMPRE todo dia %s do mês, às %sh; "
-            "RFB todo dia %s do mês, às %sh; "
-            "IBGE todo dia %s do mês, às %sh.",
-            settings.SCHEDULER_CAGED_HORA,
-            settings.SCHEDULER_CEMPRE_DIA,
-            settings.SCHEDULER_CEMPRE_HORA,
-            settings.SCHEDULER_RFB_DIA,
-            settings.SCHEDULER_RFB_HORA,
-            settings.SCHEDULER_IBGE_DIA,
-            settings.SCHEDULER_IBGE_HORA,
+            "Scheduler iniciado (horário de Brasília). %s",
+            "; ".join(f"{a.nome}: {a.descricao}" for a in AGENDA),
         )
 
     except Exception:

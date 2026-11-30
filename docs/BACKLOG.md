@@ -459,6 +459,23 @@ de software.
 - `src/scripts/smoke_api.py`: chama todas as rotas GET do OpenAPI.
 - Aviso de `utcfromtimestamp` removido; testes: 98 → 120.
 
+## Sessão 19 (30/11/2026) — Painel web, login por email e backup
+
+### Concluído
+
+- Painel React em `frontend/`, servido em `/painel`, com as 4 APIs, visão por setor,
+  análise integrada, automações e chat. Detalhe em `docs/DIARIO_FRONT.md`.
+- Login por código de email e sessão em cookie; dados, Swagger e agente fechados.
+- Histórico das execuções automáticas (`execucoes_etl`) e rota `/automacoes`.
+- Resposta do agente garantida em texto puro.
+- Backup dos dados com restauração testada; plano do Google Cloud.
+- Requisitos completos em `docs/REQUISITOS.md`.
+
+### Problemas encontrados
+
+- Só duas competências da RFB: não dá para falar em tendência.
+- Nenhuma API tem dado por bairro (fase 2).
+
 ---
 
 ### Backlog Atual
@@ -496,6 +513,8 @@ de software.
 - [x] Mover o `RFB_SHARE_TOKEN` do `settings.py` para o `.env`.
 - [x] Autenticação das rotas de escrita com token de uso único.
 - [ ] Rate limiting nas rotas públicas de dados.
+- [ ] Dados por bairro: tabela e rota próprias a partir das planilhas revisadas.
+- [ ] Medir a carga da RFB com 900 MB de memória, antes do Google Cloud.
 - [ ] Limites do agente em armazenamento compartilhado (Redis), não por processo.
 - [ ] Completar a avaliação do agente (casos pendentes por cota).
 - [ ] Limpeza periódica dos tokens usados ou vencidos na tabela `api_tokens`.
@@ -562,3 +581,4 @@ e internacionais.
 | 19/11/2026 | v1.1.0 | Segurança: token de uso único nas rotas de escrita, validação de entrada, CORS fechado, SECURITY.md e AI_USAGE.md. |
 | 19/11/2026 | v1.2.0 | Agente `/perguntar` com Gemini, ferramentas só de leitura, guardrails e conjunto de avaliação. |
 | 24/11/2026 | v1.3.0 | CAGED 2020+ com MOV + FOR − EXC, IBGE real, `/caged/serie`, `stats/resumo` padronizado e agente com IBGE: servidor pronto para o front. |
+| 30/11/2026 | v2.0.0 | Painel web, login por email com as rotas fechadas, histórico das automações, chat em texto puro e backup. Detalhe em [`CHANGELOG.md`](CHANGELOG.md). |

@@ -1,12 +1,21 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Response, status
+from fastapi import Depends, FastAPI, Request, Response, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import text
 
-from src.api.routers import caged
+from src.api.painel import PASTA as PASTA_PAINEL
+from src.api.painel import Painel
+from src.api.routers import auth, caged
+from src.core.cabecalhos import CabecalhosDeSeguranca
 from src.core.logging import configurar_logging
+from src.core.sessao import exigir_sessao, exigir_sessao_na_leitura
 from src.core.settings import settings
 from src.database.conexao import engine
 
@@ -35,6 +44,10 @@ app = FastAPI(
     description=API_DESCRIPTION,
     version=API_VERSION,
     lifespan=lifespan,
+    # Recriados abaixo, atrás do login
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
 
 
@@ -47,12 +60,57 @@ app.add_middleware(
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Content-Type", "X-API-Token"],
 )
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+app.add_middleware(CabecalhosDeSeguranca)
+
+
+@app.exception_handler(RequestValidationError)
+def dados_invalidos(_: Request, exc: RequestValidationError) -> JSONResponse:
+    """
+    Igual ao 422 padrão, sem devolver o que foi enviado: pode ser email ou
+    código, e texto Unicode inválido quebraria a própria resposta.
+    """
+
+    erros = [
+        {"type": e["type"], "loc": e["loc"], "msg": e["msg"]} for e in exc.errors()
+    ]
+    return JSONResponse({"detail": jsonable_encoder(erros)}, status_code=422)
+
+
+SO_COM_LOGIN = [Depends(exigir_sessao)]
+
+
+app.include_router(
+    auth.router,
+    prefix="/auth",
+    tags=["Login"],
+)
+
+AUTOMACOES_DISPONIVEL = False
+
+try:
+    from src.api.routers import automacoes
+
+    app.include_router(
+        automacoes.router,
+        prefix="/automacoes",
+        tags=["Automações"],
+        dependencies=SO_COM_LOGIN,
+    )
+
+    AUTOMACOES_DISPONIVEL = True
+
+except Exception:
+    logger.exception(
+        "Router das automações indisponível. A API segue sem a rota /automacoes.",
+    )
 
 
 app.include_router(
     caged.router,
     prefix="/caged",
     tags=["CAGED"],
+    dependencies=[Depends(exigir_sessao_na_leitura)],
 )
 
 IBGE_DISPONIVEL = False
@@ -64,6 +122,7 @@ try:
         ibge.router,
         prefix="/ibge",
         tags=["IBGE"],
+        dependencies=SO_COM_LOGIN,
     )
 
     IBGE_DISPONIVEL = True
@@ -86,6 +145,7 @@ try:
         cempre.router,
         prefix="/cempre",
         tags=["CEMPRE"],
+        dependencies=SO_COM_LOGIN,
     )
 
     CEMPRE_DISPONIVEL = True
@@ -107,6 +167,7 @@ try:
         rfb.router,
         prefix="/rfb",
         tags=["RFB"],
+        dependencies=SO_COM_LOGIN,
     )
 
     RFB_DISPONIVEL = True
@@ -127,6 +188,7 @@ try:
         agente.router,
         prefix="/perguntar",
         tags=["Agente (IA)"],
+        dependencies=SO_COM_LOGIN,
     )
 
     AGENTE_DISPONIVEL = True
@@ -135,6 +197,20 @@ except Exception:
     logger.exception(
         "Router do agente indisponível. A API segue sem a rota /perguntar.",
     )
+
+
+@app.get("/openapi.json", include_in_schema=False, dependencies=SO_COM_LOGIN)
+def openapi_com_login() -> dict:
+    return app.openapi()
+
+
+@app.get("/docs", include_in_schema=False, dependencies=SO_COM_LOGIN)
+def swagger_com_login() -> HTMLResponse:
+    return get_swagger_ui_html(openapi_url="/openapi.json", title=API_TITLE)
+
+
+if PASTA_PAINEL.is_dir():
+    app.mount("/painel", Painel(directory=PASTA_PAINEL, html=True), name="painel")
 
 
 @app.get(
@@ -149,6 +225,9 @@ def root() -> dict:
     endpoints = {
         "caged": "/caged",
     }
+
+    if AUTOMACOES_DISPONIVEL:
+        endpoints["automacoes"] = "/automacoes"
 
     if IBGE_DISPONIVEL:
         endpoints["ibge"] = "/ibge"

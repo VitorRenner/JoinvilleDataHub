@@ -37,3 +37,15 @@ data/rfb_temp/
 *.7z
 .env.docker
 *.iml
+
+# Backups locais do banco
+data/backups/
+
+# Front compilado
+frontend/dist/
+
+# Temporário da troca de senha
+.env*.novo
+
+# Segredos da produção
+.env.producao

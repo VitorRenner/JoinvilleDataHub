@@ -1,19 +1,33 @@
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     "Configurações globais da aplicação."
 
-    ENVIRONMENT: str = "development"
+    # Sem a variável, vale o modo mais restrito
+    ENVIRONMENT: str = "production"
 
     API_TITLE: str = "Joinville Data Hub"
-    API_VERSION: str = "1.3.0"
+    API_VERSION: str = "2.0.0"
     API_DESCRIPTION: str = (
         "API de dados públicos de Joinville/SC: "
-        "CAGED (emprego), CEMPRE/IBGE (empresas e salários) e RFB (CNPJ)."
+        "CAGED (emprego), CEMPRE/IBGE (empresas e salários), RFB (CNPJ) e "
+        "IBGE (população e PIB)."
     )
 
     DATABASE_URL: str  # sem padrão -> vem obrigatoriamente do .env
+
+    # ------------------------------ Login por email ------------------------------
+    # Chave do HMAC de emails, códigos e sessões. Sem ela, o login responde 503.
+    SECRET_KEY: str = ""
+    AUTH_SESSAO_HORAS: int = 8
+    # Gmail: usuário é o endereço, senha é a "senha de app" (não a da conta).
+    # Vazio em desenvolvimento = o código sai no terminal do servidor.
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587
+    SMTP_USUARIO: str = ""
+    SMTP_SENHA_APP: str = ""
 
     # ------------------------- Agente /perguntar (LLM) -------------------------
     # Vazio = rota /perguntar desligada (503). A chave vem só do .env.
@@ -94,6 +108,16 @@ class Settings(BaseSettings):
         case_sensitive=True,
         extra="ignore",
     )
+
+    @field_validator("SMTP_SENHA_APP")
+    @classmethod
+    def _sem_espacos(cls, valor: str) -> str:
+        # O Google mostra a senha de app em quatro grupos separados por espaço
+        return "".join(valor.split())
+
+    @property
+    def em_desenvolvimento(self) -> bool:
+        return self.ENVIRONMENT in ("development", "test")
 
 
 settings = Settings()

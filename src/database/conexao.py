@@ -8,6 +8,8 @@ from src.core.settings import settings
 engine = create_engine(
     settings.DATABASE_URL,
     pool_pre_ping=True,
+    # Erro de SQL não leva os valores (email, hashes) para o log
+    hide_parameters=True,
 )
 
 
