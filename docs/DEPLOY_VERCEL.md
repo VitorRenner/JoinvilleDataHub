@@ -1,6 +1,6 @@
-# Deploy: Vercel + Neon + backup no Google Cloud
+# Deploy: Vercel + Neon + backup no Google Drive
 
-**Preparado em 02/12/2026; nada foi publicado nem criado.** Cada passo abaixo é para o
+**Site publicado em 02/12/2026** (https://joinville-data-hub.vercel.app). Cada passo abaixo é para o
 Vitor rodar. Substitui o plano Cloud Run de [HOSPEDAGEM_GRATUITA.md](HOSPEDAGEM_GRATUITA.md).
 
 ## Desenho
@@ -15,7 +15,7 @@ Navegador ── HTTPS ── joinville-data-hub.vercel.app  (Vercel, São Paulo
                                    ▲              │
    GitHub Actions ─ atualizações ──┘              │ pg_dump diário (6h30)
    (CAGED, CEMPRE, RFB, IBGE)                     ▼
-                                   Cloud Storage: joinville-data-hub-backup (us-east1)
+                                   Google Drive: pasta joinville-data-hub-backup
 ```
 
 | Peça | Onde | Arquivo |
@@ -24,7 +24,7 @@ Navegador ── HTTPS ── joinville-data-hub.vercel.app  (Vercel, São Paulo
 | Banco | Neon (conta própria), `DATABASE_URL` enviado à Vercel por `publicar_vercel.sh` | `.env.producao` |
 | Migrações | No build da Vercel, **só em produção**, pela conexão direta | `deploy/vercel_build.sh` |
 | Atualizações | GitHub Actions, nos mesmos horários de `src/scheduler/agenda.py` | `.github/workflows/atualizacoes.yml`, `src/scheduler/executar.py` |
-| Backup | GitHub Actions → Cloud Storage, login sem chave (Workload Identity) | `.github/workflows/backup.yml`, `deploy/configurar_backup_gcp.sh` |
+| Backup | GitHub Actions → Google Drive pelo rclone (acesso só aos arquivos que ele criou) | `.github/workflows/backup.yml`, `deploy/configurar_actions.sh` |
 
 Por que o agendamento saiu da API: a Vercel não mantém processo ligado (o APScheduler
 não roda lá) e a função tem tempo máximo de minutos; a RFB leva cerca de 1h30 e baixa
@@ -52,26 +52,35 @@ vários GB. No GitHub Actions o job pode durar até 6 h.
    Resultado: variáveis de produção enviadas, deploy feito e conferido (`/health` responde,
    `/caged/` exige login, `/painel/` carrega).
 
-5. **Backup no Google Cloud.** Com `gcloud auth login` e um projeto com faturamento
-   (sugestão de ID: `joinville-data-hub`):
+5. **Cliente OAuth próprio do Drive** (sem cartão; o `client_id` compartilhado do rclone
+   está sendo desligado em 2026). No Google Cloud, projeto `joinville-data-hub`:
+   - *APIs e serviços > Biblioteca > Google Drive API > Ativar*.
+   - *Google Auth Platform > Primeiros passos*: nome "Joinville Data Hub backup", público
+     **Externo**, seu email nos contatos.
+   - *Público-alvo > Publicar app* (status **Em produção**). Em "Teste", o acesso vence em
+     7 dias. O escopo `drive.file` não é sensível: não pede verificação do Google.
+   - *Clientes > Criar cliente > App para computador*, nome `rclone`. Guarde o ID e a
+     chave secreta.
+
+6. **Backup e segredos do GitHub** (uma vez; precisa de `brew install rclone` e
+   `gh auth login`). O script pede o ID e a chave do passo 5:
 
    ```bash
-   deploy/configurar_backup_gcp.sh joinville-data-hub
+   deploy/configurar_actions.sh
    ```
 
-   Resultado: bucket privado `joinville-data-hub-backup` (apaga arquivos com mais de 90
-   dias), conta que só **cria** arquivos nele (não lê nem apaga) e as três variáveis
-   `gh variable set …` impressas na tela para você rodar.
+   O navegador abre: entre com a conta do Drive (vitor.rogge.renner.vrr) e permita.
+   Resultado: pasta `joinville-data-hub-backup` no Drive e os secrets
+   `RCLONE_DRIVE_TOKEN`, `RCLONE_CLIENT_ID`, `RCLONE_CLIENT_SECRET`, `DATABASE_URL` e
+   `RFB_SHARE_TOKEN` gravados no GitHub.
 
-6. **Segredos do GitHub** (*Settings > Secrets and variables > Actions > Secrets*):
-   - `DATABASE_URL`: o mesmo de `.env.producao` (conexão direta).
-   - `RFB_SHARE_TOKEN`: o mesmo do `.env`.
+7. **Merge do PR no `master`.** Os agendamentos do GitHub só rodam na branch padrão.
 
-7. **Primeira rodada manual.** Em *Actions*, rode "Backup no Google Cloud" e depois
-   "Atualizações dos dados" com `ibge` (a mais rápida). Resultado: arquivo `.dump` no
-   bucket e uma linha nova em Automações no painel.
+8. **Primeira rodada manual.** Em *Actions*, rode "Backup no Google Drive" e depois
+   "Atualizações dos dados" com `ibge` (a mais rápida). Resultado: arquivo `.dump` na
+   pasta do Drive e uma linha nova em Automações no painel.
 
-8. **Desligar o scheduler do Mac** depois que as atualizações na nuvem passarem, para
+9. **Desligar o scheduler do Mac** depois que as atualizações na nuvem passarem, para
    não haver duas cargas.
 
 ## O que conferir no ar (não dá para testar antes)
@@ -92,11 +101,12 @@ vários GB. No GitHub Actions o job pode durar até 6 h.
   do estágio, o plano certo é o Pro.
 - Neon grátis: o banco tem ~9 MB, bem abaixo do limite (confira o atual no painel do
   Neon). Ele dorme quando parado; o primeiro acesso depois disso demora mais.
-- Cloud Storage: 5 GB grátis em `us-east1`; cada backup tem ~40 KB.
+- Google Drive: sem cartão; cada backup tem ~40 KB (cerca de 15 MB por ano). O Cloud
+  Storage foi descartado porque exige cartão mesmo na faixa gratuita.
 - GitHub Actions: grátis em repositório público; em privado, 2.000 min/mês.
 
 ## Voltar atrás
 
 Nada é apagado no Mac. Para tirar do ar: *Vercel > Project > Settings > Delete Project*.
-O backup fica no bucket por 90 dias. O caminho Cloud Run (`deploy/publicar.sh`, `Dockerfile`)
+Os backups ficam na pasta do Drive até você apagar. O caminho Cloud Run (`deploy/publicar.sh`, `Dockerfile`)
 continua no repositório como alternativa.
