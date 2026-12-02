@@ -81,7 +81,7 @@ def restaurar(destino: URL) -> dict[str, int]:
 
 
 def conteudo_producao(destino: URL) -> str:
-    """Variáveis secretas do Cloud Run. A SECRET_KEY é nova, só da produção."""
+    """Variáveis secretas da produção. A SECRET_KEY é nova, só da produção."""
 
     valores = {
         "DATABASE_URL": destino.render_as_string(hide_password=False),

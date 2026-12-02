@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["gru1"],
+  "functions": {
+    "src/api/app.py": {
+      "maxDuration": 60,
+      "includeFiles": "frontend/dist/**",
+      "excludeFiles": "{tests/**,docs/**,data/**,deploy/**,frontend/node_modules/**,frontend/src/**,frontend/public/**,*.db,.venv/**}"
+    }
+  },
+  "redirects": [
+    { "source": "/", "destination": "/painel/", "permanent": false }
+  ]
+}

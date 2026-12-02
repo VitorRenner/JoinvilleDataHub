@@ -49,3 +49,8 @@ frontend/dist/
 
 # Segredos da produção
 .env.producao
+
+# Vercel CLI (vercel link)
+.vercel/
+.vercel
+.env*
