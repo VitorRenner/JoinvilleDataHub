@@ -514,7 +514,13 @@ de software.
 - [x] Autenticação das rotas de escrita com token de uso único.
 - [ ] Rate limiting nas rotas públicas de dados.
 - [ ] Dados por bairro: tabela e rota próprias a partir das planilhas revisadas.
-- [ ] Medir a carga da RFB com 900 MB de memória, antes do Google Cloud.
+- [ ] Conferir a primeira carga completa da RFB no GitHub Actions (competência
+      2026-12): tempo e disco do runner. Em 02/12/2026 a conexão com a Receita a
+      partir do GitHub funcionou, mas 2026-11 já estava no banco e nada foi baixado.
+      (Substitui "medir com 900 MB antes do Google Cloud": a RFB não roda mais em VM.)
+- [ ] Painel na raiz do site, sem `/painel` (exige mover a API para `/api`).
+- [ ] Vercel Hobby é só para uso não comercial: mudar para o Pro se o uso for da empresa.
+- [ ] Confirmar a entrega do código de login em Outlook e Univille a partir da Vercel.
 - [ ] Limites do agente em armazenamento compartilhado (Redis), não por processo.
 - [ ] Completar a avaliação do agente (casos pendentes por cota).
 - [ ] Limpeza periódica dos tokens usados ou vencidos na tabela `api_tokens`.

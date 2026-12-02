@@ -1,5 +1,24 @@
 # Changelog
 
+## Hospedagem na nuvem (02/12/2026) — sem mudança na API
+
+Site no ar em <https://joinville-data-hub.vercel.app>. Passo a passo em
+[DEPLOY_VERCEL.md](DEPLOY_VERCEL.md).
+
+| Peça | Onde |
+| --- | --- |
+| Painel + API | Vercel (`gru1`, São Paulo), mesma origem; migrações no build só em produção |
+| Banco | Neon PostgreSQL 18, São Paulo |
+| Atualizações | GitHub Actions nos horários de `agenda.py` (`src/scheduler/executar.py`) |
+| Backup | GitHub Actions, todo dia às 6h30: `pg_dump` restaurado num banco temporário para conferir as contagens e enviado ao Google Drive (rclone, escopo `drive.file`) |
+
+- IP dos limites vem do `X-Vercel-Forwarded-For` (`src/core/rede.py`).
+- `backup_banco --enviar` aceita `gs://` ou remoto do rclone (`drive:pasta`).
+- Scripts: `deploy/publicar_vercel.sh` e `deploy/configurar_actions.sh`.
+- Aviso de privacidade: servidor e banco em São Paulo, cópia sem dados pessoais
+  no Google Drive.
+- O Cloud Storage foi descartado porque exige cartão mesmo na faixa gratuita.
+
 ## 2.0.0 (30/11/2026) — comparada à 1.3.0 (commit `f470f4a`)
 
 Número principal novo porque **quebra quem lia a API sem login**.
