@@ -16,7 +16,7 @@ export function Privacidade() {
       <p>
         Na versão publicada na internet, o servidor (Vercel) e o banco (Neon) ficam em São Paulo.
         Uma cópia de segurança, só com os dados públicos e sem nenhum dado pessoal, fica no Google
-        Cloud, nos Estados Unidos. O código de acesso é enviado pelo Gmail.
+        Drive. O código de acesso é enviado pelo Gmail.
       </p>
       <h2>Cookies</h2>
       <p>

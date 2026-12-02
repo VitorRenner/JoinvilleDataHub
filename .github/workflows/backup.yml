@@ -1,7 +1,7 @@
-# Backup diário do banco da nuvem (Neon) no Cloud Storage.
-# Login no Google sem chave em arquivo (Workload Identity Federation):
-# configure uma vez com deploy/configurar_backup_gcp.sh.
-name: Backup no Google Cloud
+# Backup diário do banco da nuvem (Neon) no Google Drive, pelo rclone.
+# O token do Drive (acesso só aos arquivos que o rclone criou) vem do secret
+# RCLONE_DRIVE_TOKEN: configure uma vez com deploy/configurar_actions.sh.
+name: Backup no Google Drive
 
 on:
   schedule:
@@ -10,7 +10,6 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
   group: backup
@@ -32,6 +31,10 @@ jobs:
           --health-timeout 5s --health-retries 10
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      # Remoto "drive" do rclone montado só por variáveis, sem arquivo de configuração
+      RCLONE_CONFIG_DRIVE_TYPE: drive
+      RCLONE_CONFIG_DRIVE_SCOPE: drive.file
+      RCLONE_CONFIG_DRIVE_TOKEN: ${{ secrets.RCLONE_DRIVE_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -61,15 +64,11 @@ jobs:
           sudo apt-get install -yqq "postgresql-client-$VERSAO"
           echo "/usr/lib/postgresql/$VERSAO/bin" >> "$GITHUB_PATH"
 
-      - uses: google-github-actions/auth@v3
-        with:
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          service_account: ${{ vars.GCP_SA_EMAIL }}
-
-      - uses: google-github-actions/setup-gcloud@v3
+      - name: Instalar o rclone
+        run: sudo apt-get install -yqq rclone
 
       - name: Gerar, conferir e enviar
         run: |
           uv run --frozen python -m src.scripts.backup_banco \
             --testar postgresql://postgres:restauracao@localhost:5432/postgres \
-            --enviar "gs://${{ vars.GCS_BUCKET }}/dados"
+            --enviar drive:joinville-data-hub-backup

@@ -8,10 +8,12 @@ Uso:
     uv run python -m src.scripts.backup_banco
     uv run python -m src.scripts.backup_banco --testar postgresql:///postgres
     uv run python -m src.scripts.backup_banco --enviar gs://meu-bucket/joinville
+    uv run python -m src.scripts.backup_banco --enviar drive:joinville-data-hub-backup
 
 --testar restaura num banco temporário do servidor informado, compara a
 contagem de linhas e apaga o banco temporário. O usuário dessa URL precisa poder
-criar bancos. --enviar usa o gcloud já autenticado por você.
+criar bancos. --enviar usa o gcloud (gs://) ou o rclone (remoto:pasta, ex.: Google
+Drive) já autenticados.
 """
 
 import argparse
@@ -140,28 +142,43 @@ def testar(arquivo: Path, origem: URL, servidor: URL) -> dict[str, int]:
         motor.dispose()
 
 
+def comando_envio(arquivo: Path, destino: str) -> list[str]:
+    """gs://bucket/pasta (Cloud Storage) ou remoto:pasta do rclone (Google Drive)."""
+
+    arquivos = [str(arquivo), f"{arquivo}.sha256"]
+    if destino.startswith("gs://"):
+        return ["gcloud", "storage", "cp", *arquivos, f"{destino.rstrip('/')}/"]
+    remoto, separador, pasta = destino.partition(":")
+    # URL (https://…) não é remoto do rclone
+    nome_valido = remoto.replace("-", "").replace("_", "").isalnum()
+    if separador and nome_valido and not pasta.startswith("//"):
+        # copyto não serve para dois arquivos: copy com filtro por nome
+        return [
+            "rclone",
+            "copy",
+            str(arquivo.parent),
+            destino,
+            "--include",
+            arquivo.name,
+            "--include",
+            f"{arquivo.name}.sha256",
+        ]
+    raise ValueError("O destino deve ser gs://bucket ou remoto:pasta do rclone")
+
+
 def enviar(arquivo: Path, destino: str) -> None:
-    if not destino.startswith("gs://"):
-        raise ValueError("O destino deve começar com gs://")
-    if shutil.which("gcloud") is None:
-        raise RuntimeError("gcloud não instalado: backup ficou só local.")
-    subprocess.run(
-        [
-            "gcloud",
-            "storage",
-            "cp",
-            str(arquivo),
-            f"{arquivo}.sha256",
-            f"{destino.rstrip('/')}/",
-        ],
-        check=True,
-    )
+    comando = comando_envio(arquivo, destino)
+    if shutil.which(comando[0]) is None:
+        raise RuntimeError(f"{comando[0]} não instalado: backup ficou só local.")
+    subprocess.run(comando, check=True)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Backup dos dados públicos.")
     parser.add_argument("--testar", metavar="URL", help="servidor para restaurar")
-    parser.add_argument("--enviar", metavar="gs://", help="bucket do Cloud Storage")
+    parser.add_argument(
+        "--enviar", metavar="DESTINO", help="gs://bucket ou remoto:pasta do rclone"
+    )
     args = parser.parse_args()
 
     url = make_url(settings.DATABASE_URL)

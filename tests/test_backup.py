@@ -73,3 +73,35 @@ def test_envio_sem_gcloud_falha_com_clareza(tmp_path, monkeypatch):
     monkeypatch.setattr(backup_banco.shutil, "which", lambda _: None)
     with pytest.raises(RuntimeError, match="gcloud"):
         backup_banco.enviar(tmp_path / "x.dump", "gs://bucket")
+
+
+def test_envio_para_o_drive_usa_o_rclone(tmp_path):
+    arquivo = tmp_path / "joinville-1.dump"
+    comando = backup_banco.comando_envio(arquivo, "drive:joinville-data-hub-backup")
+    destino = "drive:joinville-data-hub-backup"
+    assert comando[:4] == ["rclone", "copy", str(tmp_path), destino]
+    # Só o backup e o hash, nunca a pasta inteira
+    assert comando[4:] == [
+        "--include",
+        "joinville-1.dump",
+        "--include",
+        "joinville-1.dump.sha256",
+    ]
+
+
+def test_envio_para_o_cloud_storage_usa_o_gcloud(tmp_path):
+    comando = backup_banco.comando_envio(tmp_path / "x.dump", "gs://bucket/pasta/")
+    assert comando[:3] == ["gcloud", "storage", "cp"]
+    assert comando[-1] == "gs://bucket/pasta/"
+
+
+@pytest.mark.parametrize("destino", ["/tmp/pasta", "https://exemplo.com", "pasta"])
+def test_destino_desconhecido_e_recusado(tmp_path, destino):
+    with pytest.raises(ValueError):
+        backup_banco.comando_envio(tmp_path / "x.dump", destino)
+
+
+def test_envio_sem_rclone_falha_com_clareza(tmp_path, monkeypatch):
+    monkeypatch.setattr(backup_banco.shutil, "which", lambda _: None)
+    with pytest.raises(RuntimeError, match="rclone"):
+        backup_banco.enviar(tmp_path / "x.dump", "drive:pasta")
