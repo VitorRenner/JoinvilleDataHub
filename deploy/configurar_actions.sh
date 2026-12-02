@@ -55,7 +55,13 @@ if ! campo client_id | grep -Eq "$ID_VALIDO"; then
   echo "    escolha \"Usar outra conta\". Depois clique em Permitir."
   rclone config create "$REMOTO" drive scope=drive.file \
     client_id="$CLIENTE_ID" client_secret="$CLIENTE_SEGREDO" >/dev/null
+elif [ -z "$(campo token)" ]; then
+  # Cliente já salvo, mas o login no Google não terminou (ex.: Ctrl+C no meio)
+  echo "    Falta autorizar o Drive. O navegador vai abrir: use vitor.rogge.renner.vrr"
+  echo "    e clique em Permitir."
+  rclone config reconnect "$REMOTO:" --auto-confirm >/dev/null
 fi
+[ -n "$(campo token)" ] || falhar "a autorização do Drive não terminou; rode de novo."
 
 echo "2/3 Pasta $PASTA"
 rclone mkdir "$REMOTO:$PASTA"
