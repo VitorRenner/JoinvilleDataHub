@@ -36,16 +36,23 @@ RFB="$(valor RFB_SHARE_TOKEN .env 2>/dev/null || true)"
 [ -n "$RFB" ] && [ "$RFB" != "coloque_o_token_aqui" ] || falhar "RFB_SHARE_TOKEN vazio no .env"
 
 echo "1/3 Google Drive"
-# Remoto sem client_id próprio (criado antes) é refeito
-if [ -z "$(campo client_id)" ]; then
+# ID de cliente OAuth: números-letras.apps.googleusercontent.com
+ID_VALIDO='^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$'
+# Remoto sem client_id próprio ou com ID inválido (criado antes) é refeito
+if ! campo client_id | grep -Eq "$ID_VALIDO"; then
   read -rp "    Cole o ID do cliente (termina em .apps.googleusercontent.com): " CLIENTE_ID
   read -rsp "    Cole a chave secreta do cliente (não aparece na tela): " CLIENTE_SEGREDO
   echo
-  [[ "$CLIENTE_ID" == *.apps.googleusercontent.com ]] || falhar "ID do cliente inválido."
+  # Tira espaços e um https:// colado junto por engano
+  CLIENTE_ID="$(printf '%s' "$CLIENTE_ID" | tr -d '[:space:]' | sed -E 's#^https?://##; s#/+$##')"
+  CLIENTE_SEGREDO="$(printf '%s' "$CLIENTE_SEGREDO" | tr -d '[:space:]')"
+  printf '%s' "$CLIENTE_ID" | grep -Eq "$ID_VALIDO" \
+    || falhar "ID do cliente inválido: copie só o ID, que termina em .apps.googleusercontent.com."
   [ -n "$CLIENTE_SEGREDO" ] || falhar "chave secreta vazia."
   rclone config delete "$REMOTO" 2>/dev/null || true
-  echo "    O navegador vai abrir: entre com a conta do Drive de 5 TB"
-  echo "    (vitor.rogge.renner.vrr) e clique em Permitir."
+  echo "    O navegador vai abrir. Na escolha de conta, use vitor.rogge.renner.vrr"
+  echo "    (a do Drive de 5 TB). Se outra conta entrar sozinha, clique nela e"
+  echo "    escolha \"Usar outra conta\". Depois clique em Permitir."
   rclone config create "$REMOTO" drive scope=drive.file \
     client_id="$CLIENTE_ID" client_secret="$CLIENTE_SEGREDO" >/dev/null
 fi
