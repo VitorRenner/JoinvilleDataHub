@@ -10,6 +10,11 @@
 
 **The official economic data of Joinville, Brazil (650,000 people) in a single API that keeps itself up to date.**
 
+**Live:** <https://joinville-data-hub.vercel.app> (sign in with your email). Hosted on Vercel
+(panel + API, São Paulo) with Neon PostgreSQL; updates run on GitHub Actions and a
+restore-checked backup goes to Google Drive every day. See
+[`docs/DEPLOY_VERCEL.md`](docs/DEPLOY_VERCEL.md).
+
 Anyone who wants to know how many jobs Joinville's industry added this month,
 how many new companies opened, or what each sector pays has to dig through
 multi-GB government files, each with its own layout and with all of Brazil
@@ -283,7 +288,7 @@ docs/               # integrations, how to run, backlog and decision log
 - [ ] Tests for the collectors, services and scheduler
 - [x] Natural-language questions about Joinville's economy with an LLM agent (tool calling over this API)
 - [ ] RAG over the project documentation (methodology questions, not just numbers)
-- [ ] Public deployment with a link
+- [x] Public deployment with a link: <https://joinville-data-hub.vercel.app>
 
 ## Documentation
 
@@ -299,8 +304,11 @@ In Portuguese:
 - [`docs/REQUISITOS.md`](docs/REQUISITOS.md): backend and front-end requirements
 - [`docs/DESENHO_FRONT.md`](docs/DESENHO_FRONT.md) and
   [`docs/DIARIO_FRONT.md`](docs/DIARIO_FRONT.md): panel design and work log
-- [`docs/HOSPEDAGEM_GRATUITA.md`](docs/HOSPEDAGEM_GRATUITA.md): free hosting plan
-- [`docs/PLANO_GOOGLE_CLOUD.md`](docs/PLANO_GOOGLE_CLOUD.md): backup and migration plan
+- [`docs/DEPLOY_VERCEL.md`](docs/DEPLOY_VERCEL.md): production hosting (Vercel + Neon),
+  scheduled updates and daily backup, step by step
+- [`docs/HOSPEDAGEM_GRATUITA.md`](docs/HOSPEDAGEM_GRATUITA.md) and
+  [`docs/PLANO_GOOGLE_CLOUD.md`](docs/PLANO_GOOGLE_CLOUD.md): earlier hosting plans
+  (Cloud Run), kept as history
 - [`docs/CEMPRE_API.md`](docs/CEMPRE_API.md): CEMPRE integration
 - [`docs/RFB_API.md`](docs/RFB_API.md): RFB integration
 - [`docs/BACKLOG.md`](docs/BACKLOG.md): technical evolution and open items
