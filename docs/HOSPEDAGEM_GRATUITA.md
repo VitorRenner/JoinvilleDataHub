@@ -1,5 +1,8 @@
 # Hospedagem gratuita na internet
 
+> **Substituído em 02/12/2026:** a hospedagem escolhida é Vercel + Neon, com backup no
+> Google Cloud. Veja [DEPLOY_VERCEL.md](DEPLOY_VERCEL.md). O texto abaixo fica como histórico.
+
 **Preparado; nada foi criado nem publicado ainda.** Pesquisa de 30/11/2026; conferir os limites antes.
 
 ## Recomendação: Cloud Run + Neon

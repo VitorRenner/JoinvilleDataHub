@@ -1,0 +1,75 @@
+# Backup diário do banco da nuvem (Neon) no Cloud Storage.
+# Login no Google sem chave em arquivo (Workload Identity Federation):
+# configure uma vez com deploy/configurar_backup_gcp.sh.
+name: Backup no Google Cloud
+
+on:
+  schedule:
+    - cron: "30 9 * * *"  # 6h30 de Brasília, depois das atualizações
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Banco temporário para conferir que o backup restaura com as mesmas contagens
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: restauracao
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Instalar Python e dependências
+        run: |
+          uv python install 3.14
+          uv sync --frozen --no-dev
+
+      # pg_dump precisa ser da mesma versão do servidor ou mais nova
+      - name: Cliente PostgreSQL da mesma versão do Neon
+        run: |
+          VERSAO="$(uv run --frozen python -c '
+          from sqlalchemy import create_engine, text
+          from src.core.settings import settings
+          with create_engine(settings.DATABASE_URL).connect() as c:
+              print(int(c.execute(text("SHOW server_version_num")).scalar()) // 10000)
+          ')"
+          echo "PostgreSQL do Neon: $VERSAO"
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSLo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -yqq "postgresql-client-$VERSAO"
+          echo "/usr/lib/postgresql/$VERSAO/bin" >> "$GITHUB_PATH"
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SA_EMAIL }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Gerar, conferir e enviar
+        run: |
+          uv run --frozen python -m src.scripts.backup_banco \
+            --testar postgresql://postgres:restauracao@localhost:5432/postgres \
+            --enviar "gs://${{ vars.GCS_BUCKET }}/dados"

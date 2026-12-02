@@ -1,0 +1,14 @@
+# Nunca enviar à Vercel (vale para "vercel deploy" pela linha de comando)
+.env
+.env.*
+!.env.example
+*.db
+data/
+.venv/
+**/__pycache__/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.idea/
+frontend/node_modules/
+frontend/dist/

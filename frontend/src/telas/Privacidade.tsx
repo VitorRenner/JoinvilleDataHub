@@ -14,8 +14,9 @@ export function Privacidade() {
         limitar abusos. Ela é apagada depois de 24 horas, no próximo pedido de código.
       </p>
       <p>
-        Na versão publicada na internet, o banco e o servidor ficam nos Estados Unidos (Neon e
-        Google Cloud). O código de acesso é enviado pelo Gmail.
+        Na versão publicada na internet, o servidor (Vercel) e o banco (Neon) ficam em São Paulo.
+        Uma cópia de segurança, só com os dados públicos e sem nenhum dado pessoal, fica no Google
+        Cloud, nos Estados Unidos. O código de acesso é enviado pelo Gmail.
       </p>
       <h2>Cookies</h2>
       <p>

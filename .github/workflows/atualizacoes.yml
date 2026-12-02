@@ -1,0 +1,67 @@
+# Atualizações dos dados no banco da nuvem (Neon).
+# Na Vercel não há processo contínuo para o APScheduler: o agendamento fica aqui.
+# Horários em UTC, iguais aos padrões de src/scheduler/agenda.py (Brasília = UTC-3).
+name: Atualizações dos dados
+
+on:
+  schedule:
+    - cron: "0 5 * * *"   # CAGED: todo dia, 2h
+    - cron: "0 6 1 * *"   # CEMPRE: dia 1, 3h
+    - cron: "0 7 15 * *"  # RFB: dia 15, 4h
+    - cron: "0 8 1 * *"   # IBGE: dia 1, 5h
+  workflow_dispatch:
+    inputs:
+      fonte:
+        description: Fonte a atualizar
+        type: choice
+        options: [caged, cempre, rfb, ibge]
+
+permissions:
+  contents: read
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    # A RFB baixa vários GB e leva perto de 1h30
+    timeout-minutes: 300
+    concurrency:
+      group: atualizacao-${{ inputs.fonte || github.event.schedule }}
+      cancel-in-progress: false
+    env:
+      # Conexão DIRETA do Neon (sem -pooler): transações longas da carga
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      RFB_SHARE_TOKEN: ${{ secrets.RFB_SHARE_TOKEN }}
+      ENTRADA_FONTE: ${{ inputs.fonte }}
+      AGENDA: ${{ github.event.schedule }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Escolher a fonte
+        id: fonte
+        run: |
+          case "${ENTRADA_FONTE:-$AGENDA}" in
+            caged|"0 5 * * *") fonte=caged ;;
+            cempre|"0 6 1 * *") fonte=cempre ;;
+            rfb|"0 7 15 * *") fonte=rfb ;;
+            ibge|"0 8 1 * *") fonte=ibge ;;
+            *) echo "Agenda desconhecida: ${ENTRADA_FONTE:-$AGENDA}" >&2; exit 1 ;;
+          esac
+          echo "nome=$fonte" >> "$GITHUB_OUTPUT"
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Instalar Python e dependências
+        run: |
+          uv python install 3.14
+          uv sync --frozen --no-dev
+
+      # O CAGED guarda as competências já filtradas: sem o cache, baixaria tudo de novo
+      - name: Cache dos dados brutos
+        uses: actions/cache@v4
+        with:
+          path: data/raw/caged_joinville
+          key: brutos-${{ steps.fonte.outputs.nome }}-${{ github.run_id }}
+          restore-keys: brutos-${{ steps.fonte.outputs.nome }}-
+
+      - name: Atualizar
+        run: uv run --frozen python -m src.scheduler.executar "${{ steps.fonte.outputs.nome }}"

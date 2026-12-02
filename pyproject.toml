@@ -21,6 +21,15 @@ dependencies = [
     "google-genai>=3.6.1",
 ]
 
+# Vercel: a API (e o painel montado nela) é uma função Python.
+# Versão do Python vem de requires-python; dependências, do uv.lock.
+[tool.vercel]
+entrypoint = "src.api.app:app"
+
+[tool.vercel.scripts]
+build = "bash deploy/vercel_build.sh"
+
+
 [dependency-groups]
 dev = [
     "black",
