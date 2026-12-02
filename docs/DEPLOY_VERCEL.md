@@ -52,8 +52,18 @@ vários GB. No GitHub Actions o job pode durar até 6 h.
    Resultado: variáveis de produção enviadas, deploy feito e conferido (`/health` responde,
    `/caged/` exige login, `/painel/` carrega).
 
-5. **Backup e segredos do GitHub** (uma vez; precisa de `brew install rclone` e
-   `gh auth login`):
+5. **Cliente OAuth próprio do Drive** (sem cartão; o `client_id` compartilhado do rclone
+   está sendo desligado em 2026). No Google Cloud, projeto `joinville-data-hub`:
+   - *APIs e serviços > Biblioteca > Google Drive API > Ativar*.
+   - *Google Auth Platform > Primeiros passos*: nome "Joinville Data Hub backup", público
+     **Externo**, seu email nos contatos.
+   - *Público-alvo > Publicar app* (status **Em produção**). Em "Teste", o acesso vence em
+     7 dias. O escopo `drive.file` não é sensível: não pede verificação do Google.
+   - *Clientes > Criar cliente > App para computador*, nome `rclone`. Guarde o ID e a
+     chave secreta.
+
+6. **Backup e segredos do GitHub** (uma vez; precisa de `brew install rclone` e
+   `gh auth login`). O script pede o ID e a chave do passo 5:
 
    ```bash
    deploy/configurar_actions.sh
@@ -61,15 +71,16 @@ vários GB. No GitHub Actions o job pode durar até 6 h.
 
    O navegador abre: entre com a conta do Drive (vitor.rogge.renner.vrr) e permita.
    Resultado: pasta `joinville-data-hub-backup` no Drive e os secrets
-   `RCLONE_DRIVE_TOKEN`, `DATABASE_URL` e `RFB_SHARE_TOKEN` gravados no GitHub.
+   `RCLONE_DRIVE_TOKEN`, `RCLONE_CLIENT_ID`, `RCLONE_CLIENT_SECRET`, `DATABASE_URL` e
+   `RFB_SHARE_TOKEN` gravados no GitHub.
 
-6. **Merge do PR no `master`.** Os agendamentos do GitHub só rodam na branch padrão.
+7. **Merge do PR no `master`.** Os agendamentos do GitHub só rodam na branch padrão.
 
-7. **Primeira rodada manual.** Em *Actions*, rode "Backup no Google Drive" e depois
+8. **Primeira rodada manual.** Em *Actions*, rode "Backup no Google Drive" e depois
    "Atualizações dos dados" com `ibge` (a mais rápida). Resultado: arquivo `.dump` na
    pasta do Drive e uma linha nova em Automações no painel.
 
-8. **Desligar o scheduler do Mac** depois que as atualizações na nuvem passarem, para
+9. **Desligar o scheduler do Mac** depois que as atualizações na nuvem passarem, para
    não haver duas cargas.
 
 ## O que conferir no ar (não dá para testar antes)
